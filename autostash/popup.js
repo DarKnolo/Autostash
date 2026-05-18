@@ -1,5 +1,8 @@
 /* global chrome */
-import { wildcardToRegex } from './utils.js';
+import { isRuleMatch } from './matching.js';
+import { loadRules, saveRules } from './storage.js';
+import { ICONS } from './icons.js';
+import { createRuleElement, showToast, renderSuggestionsDropdown, updateUIForContext, contextConfig, setIcon } from './ui.js';
 
 // --- State ---
 let rules = [];
@@ -13,6 +16,7 @@ const keyInput = document.getElementById('rule-key');
 const valueInput = document.getElementById('rule-value');
 const addRuleBtn = document.getElementById('add-rule-btn');
 const cancelEditBtn = document.getElementById('cancel-edit-btn');
+const groupInput = document.getElementById('rule-group');
 
 const getCurrentUrlBtn = document.getElementById('get-current-url-btn');
 const getSuggestionsBtn = document.getElementById('get-suggestions-btn');
@@ -20,6 +24,8 @@ const urlSuggestions = document.getElementById('url-suggestions');
 const kvSuggestions = document.getElementById('kv-suggestions');
 const supportLink = document.getElementById('support-link');
 const contextSwitcher = document.querySelector('.context-switcher');
+const importBtn = document.getElementById('import-btn');
+const exportBtn = document.getElementById('export-btn');
 
 const formTitle = document.getElementById('form-title');
 const rulesTitle = document.getElementById('rules-title');
@@ -33,17 +39,8 @@ const disabledRulesContainer = document.getElementById('disabled-rules-container
 const noRulesMessage = document.getElementById('no-rules-message');
 
 const ruleTemplate = document.getElementById('rule-template');
-
-// --- SVG Icons ---
-const ICONS = {
-    POWER_ON: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path><line x1="12" y1="2" x2="12" y2="12"></line></svg>',
-    TRASH: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>',
-    EDIT: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>',
-    COFFEE: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path><line x1="6" y1="1" x2="6" y2="4"></line><line x1="10" y1="1" x2="10" y2="4"></line><line x1="14" y1="1" x2="14" y2="4"></line></svg>',
-    TARGET: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><line x1="12" y1="2" x2="12" y2="6"></line><line x1="12" y1="18" x2="12" y2="22"></line><line x1="2" y1="12" x2="6" y2="12"></line><line x1="18" y1="12" x2="22" y2="12"></line></svg>',
-    COPY: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>',
-    LIST: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>'
-};
+const searchInput = document.getElementById('search-rules');
+const importFileInput = document.getElementById('import-file-input');
 
 /** This function is injected into the page to read its storage. */
 function getStorageItems(storageType) {
@@ -60,48 +57,37 @@ function getStorageItems(storageType) {
 
 // --- Data Logic ---
 async function loadAndRenderRules() {
-    const data = await chrome.storage.sync.get({ rules: [] });
-    rules = data.rules || [];
-    await renderUI();
+    const [loadedRules, [currentTab]] = await Promise.all([
+        loadRules(),
+        chrome.tabs.query({ active: true, currentWindow: true })
+    ]);
+    rules = loadedRules;
+    renderUI(currentTab?.url);
 }
 
-async function saveRules() {
-    await chrome.storage.sync.set({ rules });
+async function persistRules() {
+    await saveRules(rules);
     await loadAndRenderRules();
 }
 
-// --- Matching Logic ---
-function isRuleMatch(rule, url) {
-    if (!url?.startsWith('http')) return false;
-
-    if (rule.type === 'redirect') {
-        // For redirects, do exact URL matching (with trailing slash normalization)
-        const normalizedUrl = url.replace(/\/$/, '');
-        const normalizedPattern = rule.pattern.replace(/\/$/, '');
-        return normalizedUrl === normalizedPattern;
-    } else {
-        // For localStorage, use wildcard matching
-        try {
-            return wildcardToRegex(rule.pattern).test(url);
-        } catch (e) {
-            console.warn(`[Autostash] Rule with invalid pattern skipped: "${rule.pattern}"`);
-            return false;
-        }
-    }
-}
-
 // --- UI Rendering ---
-async function renderUI() {
-    await updateUIForContext();
-    await renderRules();
+function renderUI(currentUrl) {
+    updateUIForContext({ currentContext, editingRuleId, els: { formTitle, rulesTitle, addRuleBtn, keyInput, valueInput, urlPatternInput, contextSwitcher } });
+    renderRules(currentUrl);
 }
 
-async function renderRules() {
-    const [currentTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const currentUrl = currentTab?.url;
-    [activeRulesList, enabledRulesList, disabledRulesList].forEach(list => list.innerHTML = '');
+function renderRules(currentUrl) {
+    [activeRulesList, enabledRulesList, disabledRulesList].forEach(list => list.replaceChildren());
 
-    const filteredRules = rules.filter(rule => (rule.type || 'localStorage') === currentContext);
+    const searchTerm = searchInput.value.toLowerCase().trim();
+    const filteredRules = rules.filter(rule => {
+        if ((rule.type || 'localStorage') !== currentContext) return false;
+        if (!searchTerm) return true;
+        return rule.pattern.toLowerCase().includes(searchTerm) ||
+            (rule.key || '').toLowerCase().includes(searchTerm) ||
+            rule.value.toLowerCase().includes(searchTerm) ||
+            (rule.group || '').toLowerCase().includes(searchTerm);
+    });
 
     if (filteredRules.length === 0) {
         noRulesMessage.style.display = 'block';
@@ -123,84 +109,41 @@ async function renderRules() {
     enabledRulesContainer.style.display = enabledRules.length > 0 ? 'block' : 'none';
     disabledRulesContainer.style.display = disabledRules.length > 0 ? 'block' : 'none';
 
-    activeRules.forEach(rule => activeRulesList.appendChild(createRuleElement(rule, true)));
-    enabledRules.forEach(rule => enabledRulesList.appendChild(createRuleElement(rule, false)));
-    disabledRules.forEach(rule => disabledRulesList.appendChild(createRuleElement(rule, false)));
+    appendGroupedRules(activeRulesList, activeRules, true);
+    appendGroupedRules(enabledRulesList, enabledRules, false);
+    appendGroupedRules(disabledRulesList, disabledRules, false);
 }
 
-function createRuleElement(rule, isActive) {
-    const li = document.createElement('li');
-    li.appendChild(ruleTemplate.content.cloneNode(true));
-    li.dataset.ruleId = rule.id;
-    li.classList.toggle('disabled', !rule.enabled);
-    li.classList.toggle('editing', rule.id === editingRuleId);
-    li.classList.toggle('active', isActive);
-
-    const ruleType = rule.type || 'localStorage';
-    const patternElement = li.querySelector('[data-role="pattern"]');
-    patternElement.textContent = rule.pattern;
-    patternElement.title = rule.pattern;
-
-    li.querySelector('[data-role="key"]').textContent = rule.key;
-    li.querySelector('[data-role="value"]').textContent = rule.value;
-
-    li.querySelectorAll('[data-field]').forEach(el => el.style.display = 'none');
-
-    if (ruleType === 'redirect') {
-        li.querySelector('[data-field="redirect"]').style.display = 'block';
-    } else {
-        li.querySelector('[data-field="key-value"]').style.display = 'block';
+function appendGroupedRules(list, rulesArr, isActive) {
+    const groups = new Map();
+    for (const rule of rulesArr) {
+        const g = rule.group || '';
+        if (!groups.has(g)) groups.set(g, []);
+        groups.get(g).push(rule);
     }
-
-    const isEnabled = rule.enabled !== false;
-    const toggleBtn = li.querySelector('.toggle-btn');
-    toggleBtn.innerHTML = ICONS.POWER_ON;
-    toggleBtn.classList.toggle('enabled', isEnabled);
-    toggleBtn.title = isEnabled ? 'Disable rule' : 'Enable rule';
-    toggleBtn.setAttribute('aria-label', isEnabled ? 'Disable rule' : 'Enable rule');
-
-    li.querySelector('.copy-btn').innerHTML = ICONS.COPY;
-    li.querySelector('.edit-btn').innerHTML = ICONS.EDIT;
-    li.querySelector('.delete-btn').innerHTML = ICONS.TRASH;
-
-    return li;
-}
-
-function showToast(message, type = 'success') {
-    const toastContainer = document.getElementById('toast-container');
-    const toast = document.createElement('div');
-    toast.className = `toast ${type}`;
-    toast.textContent = message;
-    toastContainer.appendChild(toast);
-    setTimeout(() => toast.remove(), 3000);
+    for (const [groupName, groupRules] of groups) {
+        if (groupName) {
+            const header = document.createElement('li');
+            header.className = 'group-header';
+            header.setAttribute('tabindex', '0');
+            header.textContent = groupName;
+            header.addEventListener('click', () => {
+                header.classList.toggle('collapsed');
+                let next = header.nextElementSibling;
+                while (next && !next.classList.contains('group-header')) {
+                    next.style.display = header.classList.contains('collapsed') ? 'none' : '';
+                    next = next.nextElementSibling;
+                }
+            });
+            list.appendChild(header);
+        }
+        for (const rule of groupRules) {
+            list.appendChild(createRuleElement(rule, isActive, ruleTemplate, editingRuleId));
+        }
+    }
 }
 
 // --- Context UI Logic ---
-const contextConfig = {
-    localStorage: { name: 'LocalStorage', keyPlaceholder: 'Key', valuePlaceholder: 'Value', showKey: true },
-    redirect: { name: 'Redirect', keyPlaceholder: 'N/A', valuePlaceholder: 'Redirect to URL', showKey: false },
-};
-
-async function updateUIForContext() {
-    const config = contextConfig[currentContext];
-
-    formTitle.textContent = `Add New ${config.name} Rule`;
-    rulesTitle.textContent = `Your ${config.name} Rules`;
-    addRuleBtn.textContent = editingRuleId ? 'Update Rule' : 'Add Rule';
-
-    const keyInputContainer = document.getElementById('key-input-container');
-    keyInputContainer.style.display = config.showKey ? 'flex' : 'none';
-    keyInput.required = config.showKey;
-    keyInput.placeholder = config.keyPlaceholder;
-
-    valueInput.placeholder = config.valuePlaceholder;
-    urlPatternInput.placeholder = currentContext === 'redirect' ? 'Exact URL to match (e.g. https://site.com)' : 'URL pattern to match (supports wildcards)';
-    urlPatternInput.title = currentContext === 'redirect' ? 'Enter the exact URL that should trigger the redirect' : 'URL pattern using wildcards like https://*.domain.com/*';
-
-    contextSwitcher.querySelectorAll('button').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.context === currentContext);
-    });
-}
 
 async function enterEditMode(rule) {
     editingRuleId = rule.id;
@@ -208,10 +151,11 @@ async function enterEditMode(rule) {
     urlPatternInput.value = rule.pattern;
     keyInput.value = rule.key || '';
     valueInput.value = rule.value;
+    groupInput.value = rule.group || '';
     addRuleBtn.textContent = 'Update Rule';
     cancelEditBtn.style.display = 'block';
     urlPatternInput.focus();
-    await renderUI();
+    await loadAndRenderRules();
 }
 
 async function exitEditMode() {
@@ -219,7 +163,8 @@ async function exitEditMode() {
     ruleForm.reset();
     addRuleBtn.textContent = 'Add Rule';
     cancelEditBtn.style.display = 'none';
-    await renderUI();
+    await loadAndRenderRules();
+    urlPatternInput.focus();
 }
 
 // --- Event Handlers ---
@@ -246,7 +191,8 @@ async function handleFormSubmit(event) {
         pattern,
         key: currentContext === 'redirect' ? 'redirect' : key,
         value,
-        type: currentContext
+        type: currentContext,
+        group: groupInput.value.trim() || undefined
     };
 
     if (editingRuleId) {
@@ -260,7 +206,7 @@ async function handleFormSubmit(event) {
         showToast('Rule added successfully!');
     }
 
-    await saveRules();
+    await persistRules();
     await exitEditMode();
     urlPatternInput.focus();
 }
@@ -292,31 +238,7 @@ async function handleGetSuggestionsClick() {
         return;
     }
 
-    renderSuggestionsDropdown(items);
-}
-
-function renderSuggestionsDropdown(items) {
-    kvSuggestions.innerHTML = '';
-    if (items.length === 0) {
-        const itemEl = document.createElement('div');
-        itemEl.className = 'suggestion-item';
-        itemEl.textContent = 'No items found on this page.';
-        kvSuggestions.appendChild(itemEl);
-    } else {
-        items.forEach(item => {
-            const itemEl = document.createElement('div');
-            itemEl.className = 'kv-suggestion-item';
-            itemEl.innerHTML = `<div class="key">${item.key}</div><div class="value">${item.value}</div>`;
-            itemEl.addEventListener('click', () => {
-                keyInput.value = item.key;
-                valueInput.value = item.value;
-                kvSuggestions.style.display = 'none';
-                valueInput.focus();
-            });
-            kvSuggestions.appendChild(itemEl);
-        });
-    }
-    kvSuggestions.style.display = 'block';
+    renderSuggestionsDropdown(items, kvSuggestions, keyInput, valueInput);
 }
 
 async function handleRulesListClick(event) {
@@ -334,7 +256,7 @@ async function handleRulesListClick(event) {
         {
             const newRule = { ...rule, id: Date.now() };
             rules.push(newRule);
-            await saveRules();
+            await persistRules();
             showToast('Rule duplicated. Now editing the copy.');
             await enterEditMode(newRule);
             break;
@@ -344,13 +266,21 @@ async function handleRulesListClick(event) {
             break;
         case 'toggle':
             rule.enabled = !(rule.enabled ?? true);
-            await saveRules();
+            await persistRules();
             break;
         case 'delete':
+        {
+            const nextRule = ruleItem.nextElementSibling || ruleItem.previousElementSibling;
             rules = rules.filter(r => r.id !== ruleId);
-            await saveRules();
+            await persistRules();
             showToast('Rule deleted.', 'error');
+            if (nextRule) {
+                nextRule.querySelector('button')?.focus();
+            } else {
+                urlPatternInput.focus();
+            }
             break;
+        }
     }
 }
 
@@ -382,7 +312,7 @@ async function handleGetCurrentUrlClick() {
             suggestions = generateSuggestionsForUrl(url);
         }
 
-        urlSuggestions.innerHTML = '';
+        urlSuggestions.replaceChildren();
         [...new Set(suggestions)].forEach(suggestion => {
             const item = document.createElement('div');
             item.className = 'suggestion-item';
@@ -416,16 +346,58 @@ function generateSuggestionsForUrl(url) {
     return Array.from(suggestions);
 }
 
+// --- Import/Export ---
+function handleExport() {
+    const blob = new Blob([JSON.stringify(rules, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `autostash-rules-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${rules.length} rules.`);
+}
+
+function handleImport() {
+    importFileInput.click();
+}
+
+async function handleImportFileChange() {
+    const file = importFileInput.files[0];
+    if (!file) return;
+    try {
+        const text = await file.text();
+        const imported = JSON.parse(text);
+        if (!Array.isArray(imported)) {
+            showToast('Invalid file: expected an array of rules.', 'error');
+            return;
+        }
+        const newRules = imported.map(rule => ({ ...rule, id: Date.now() + Math.random() }));
+        rules.push(...newRules);
+        await persistRules();
+        showToast(`Imported ${newRules.length} rules.`);
+    } catch (e) {
+        showToast('Failed to import: invalid JSON file.', 'error');
+    }
+    importFileInput.value = '';
+}
+
 // --- Initialization ---
 function initialize() {
-    supportLink.innerHTML = ICONS.COFFEE;
-    getCurrentUrlBtn.innerHTML = ICONS.TARGET;
-    getSuggestionsBtn.innerHTML = ICONS.LIST;
+    setIcon(supportLink, ICONS.COFFEE);
+    setIcon(getCurrentUrlBtn, ICONS.TARGET);
+    setIcon(getSuggestionsBtn, ICONS.LIST);
+    setIcon(exportBtn, ICONS.UPLOAD);
+    setIcon(importBtn, ICONS.DOWNLOAD);
 
     ruleForm.addEventListener('submit', handleFormSubmit);
     cancelEditBtn.addEventListener('click', exitEditMode);
     getCurrentUrlBtn.addEventListener('click', handleGetCurrentUrlClick);
     getSuggestionsBtn.addEventListener('click', handleGetSuggestionsClick);
+    exportBtn.addEventListener('click', handleExport);
+    importBtn.addEventListener('click', handleImport);
+    importFileInput.addEventListener('change', handleImportFileChange);
+    searchInput.addEventListener('input', () => loadAndRenderRules());
 
     contextSwitcher.addEventListener('click', async (e) => {
         if (e.target.tagName === 'BUTTON') {
@@ -436,6 +408,17 @@ function initialize() {
 
     [activeRulesList, enabledRulesList, disabledRulesList].forEach(list => {
         list.addEventListener('click', handleRulesListClick);
+        list.addEventListener('keydown', (e) => {
+            const li = e.target.closest('li');
+            if (!li) return;
+            if (e.key === 'ArrowDown' && li.nextElementSibling) {
+                e.preventDefault();
+                li.nextElementSibling.focus();
+            } else if (e.key === 'ArrowUp' && li.previousElementSibling) {
+                e.preventDefault();
+                li.previousElementSibling.focus();
+            }
+        });
     });
 
     document.addEventListener('click', (e) => {

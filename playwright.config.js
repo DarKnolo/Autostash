@@ -1,7 +1,6 @@
-// playwright.config.js (CommonJS)
-const { defineConfig, devices } = require('@playwright/test');
+import { defineConfig, devices } from '@playwright/test';
 
-module.exports = defineConfig({
+export default defineConfig({
   testDir: './e2e',
   reporter: 'line',
   timeout: 30 * 1000,
@@ -15,4 +14,3 @@ module.exports = defineConfig({
     },
   ],
 });
-

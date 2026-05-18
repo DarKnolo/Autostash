@@ -4,51 +4,88 @@ A simple and powerful browser extension for developers that automatically sets l
 
 ## Features
 
--   **Set-and-Forget Rules:** Create rules that automatically run every time you visit a matching page.
--   **Two Core Actions:** Set items in **LocalStorage** or set up **URL Redirects**.
--   **Flexible Matching:**
-    -   **LocalStorage:** Use wildcards (`*`) to target domains and paths (e.g., `https://*.myapp.com/admin/*`).
-    -   **Redirects:** Use exact URLs for precise, reliable navigation changes.
--   **Smart Suggestions:** Auto-populate new rules by pulling existing keys and values from the current page's localStorage.
--   **Matched Rule Counter:** The extension icon shows a badge with the count of active rules matching the current page.
--   **Simple UI:** A clean and intuitive popup for adding, viewing, enabling/disabling, and deleting rules.
--   **Privacy-Focused:** No data is ever collected or sent anywhere. All rules are stored locally in your browser.
+- **Set-and-Forget Rules:** Create rules that automatically run every time you visit a matching page.
+- **Two Core Actions:** Set items in **LocalStorage** or set up **URL Redirects**.
+- **Flexible Matching:**
+  - **LocalStorage:** Use wildcards (`*`) to target domains and paths (e.g., `https://*.myapp.com/admin/*`).
+  - **Redirects:** Use exact URLs for precise, reliable navigation changes.
+- **Rule Groups:** Organize rules with optional group labels. Groups are collapsible in the UI.
+- **Import/Export:** Back up all your rules as JSON or share them across machines.
+- **Search & Filter:** Quickly find rules by pattern, key, value, or group name.
+- **Smart Suggestions:** Auto-populate new rules by pulling existing keys and values from the current page's localStorage.
+- **Matched Rule Counter:** The extension icon shows a badge with the count of active rules matching the current page.
+- **Cross-Browser:** Works on Chrome, Edge, and Firefox.
+- **Privacy-Focused:** No data is ever collected or sent anywhere. All rules are stored locally in your browser.
 
 ## Why Would I Use This?
 
--   **Testing Preview Features:** Use a localStorage rule with a wildcard (`*.dev.site.com`) to set `adminMode` to `true` across all development subdomains.
--   **A/B Testing:** Force your browser into a specific test group by setting a localStorage item.
--   **Simplifying URLs:** Use a redirect rule to automatically go from a clean URL like `https://company.com/dashboard` to the full URL with login parameters.
--   **Bypassing Login Pages:** For local development, automatically redirect from `http://localhost:3000/login` to `http://localhost:3000/dashboard`.
--   **Dismissing Banners:** Permanently dismiss annoying popups by setting the "dismissed" flag in localStorage on every visit.
+- **Testing Preview Features:** Use a localStorage rule with a wildcard (`*.dev.site.com`) to set `adminMode` to `true` across all development subdomains.
+- **A/B Testing:** Force your browser into a specific test group by setting a localStorage item.
+- **Simplifying URLs:** Use a redirect rule to automatically go from a clean URL to the full URL with login parameters.
+- **Bypassing Login Pages:** For local development, automatically redirect from `http://localhost:3000/login` to `http://localhost:3000/dashboard`.
+- **Dismissing Banners:** Permanently dismiss annoying popups by setting the "dismissed" flag in localStorage on every visit.
 
 ## Installation
 
-#### 1. Install from the Chrome Web Store (Recommended)
+#### Chrome / Edge (Web Store)
 
-[Link to your extension on the Chrome Web Store will go here]
+https://chromewebstore.google.com/detail/autostash/epjbikleenhdegeihnmibapnmbandmij
 
-#### 2. Install for Development (from source)
+#### Firefox (Add-ons)
 
-1.  Clone this repository to your local machine:
-    ```bash
-    git clone https://github.com/DarKnolo/Autostash.git
-    ```
-2.  Open your Chrome-based browser and navigate to `chrome://extensions`.
-3.  Enable **Developer mode** in the top right corner.
-4.  Click on the **"Load unpacked"** button.
-5.  Select the `autostash` directory that you just cloned.
+https://addons.mozilla.org/de/firefox/addon/autostash/
+
+#### From Source (Development)
+
+1. Clone this repository:
+   ```bash
+   git clone https://github.com/DarKnolo/Autostash.git
+   cd Autostash
+   npm install
+   ```
+
+2. Build for your browser:
+   ```bash
+   npm run build
+   ```
+   This generates `dist/chrome/` and `dist/firefox/`.
+
+3. Load the extension:
+   - **Chrome/Edge:** Go to `chrome://extensions` → Enable Developer mode → Load unpacked → Select `dist/chrome/`
+   - **Firefox:** Go to `about:debugging#/runtime/this-firefox` → Load Temporary Add-on → Select `dist/firefox/manifest.json`
+
+   For development you can also load the `autostash/` directory directly in Chrome/Edge.
 
 ## How to Use
 
-1.  Click the extension icon in your browser toolbar to open the popup.
-2.  Select the action you want to perform: `LocalStorage` or `Redirects`.
-3.  Fill in the fields.
-    - For **LocalStorage**, you can use wildcards (`*`) in the URL pattern.
-    - For **Redirects**, you must use the full, exact URL in the "From" field.
-4.  Click **"Add Rule"**.
-5.  Your rules will appear in the list below. You can toggle, edit, duplicate, or delete them from there.
-6.  Navigate to a URL that matches a rule. The extension will automatically perform the action.
+1. Click the extension icon in your browser toolbar to open the popup.
+2. Select the action: `LocalStorage` or `Redirects`.
+3. Fill in the fields:
+   - **URL Pattern** — For localStorage, supports wildcards (`*`). For redirects, use the exact URL.
+   - **Key / Value** — The localStorage key and value to set, or the redirect target URL.
+   - **Group** (optional) — A label to organize related rules together.
+4. Click **"Add Rule"**.
+5. Your rules appear in the list below, grouped and categorized as Active, Enabled, or Disabled.
+6. Navigate to a matching URL — the extension automatically performs the action.
+
+### Import / Export
+
+- **Export:** Click the download icon in the rules header to save all rules as a JSON file.
+- **Import:** Click the upload icon to import rules from a previously exported JSON file.
+
+### Search
+
+Use the filter input above the rules list to search by pattern, key, value, or group name.
+
+## Development
+
+```bash
+npm install
+npm run build          # Build for Chrome + Firefox
+npm run test:unit      # Fast unit tests (Vitest)
+npm test               # E2E tests (Playwright + Chromium)
+npm run test:headed    # E2E tests with visible browser
+```
 
 ## Contributing
 

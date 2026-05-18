@@ -2,12 +2,16 @@
   "name": "autostash-e2e",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
+    "build": "node build.js",
     "test": "playwright test",
+    "test:unit": "vitest run",
     "test:headed": "playwright test --headed"
   },
   "devDependencies": {
-    "@playwright/test": "^1.44.0",
-    "playwright": "^1.44.0"
+    "@playwright/test": "1.60.0",
+    "playwright": "1.60.0",
+    "vitest": "4.1.6"
   }
 }
