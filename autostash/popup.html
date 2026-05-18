@@ -34,14 +34,22 @@
                     <div id="kv-suggestions" class="suggestions-dropdown" style="display: none;"></div>
                 </div>
                 <input type="text" id="rule-value" placeholder="Value" title="The value to set. For redirects, use \\1, \\2 to reference wildcards.">
+                <input type="text" id="rule-group" placeholder="Group (optional)" title="Optional group label to organize rules">
                 <button type="submit" id="add-rule-btn">Add Rule</button>
                 <button type="button" id="cancel-edit-btn">Cancel</button>
             </form>
         </section>
 
         <section class="rules-section">
-            <h2 id="rules-title">Your LocalStorage Rules</h2>
+            <div class="rules-header">
+                <h2 id="rules-title">Your LocalStorage Rules</h2>
+                <div class="rules-header-actions">
+                    <button type="button" id="import-btn" title="Import rules" aria-label="Import rules from file"></button>
+                    <button type="button" id="export-btn" title="Export rules" aria-label="Export all rules to file"></button>
+                </div>
+            </div>
             <div class="rules-container" aria-live="polite">
+                <input type="text" id="search-rules" placeholder="Filter rules..." aria-label="Filter rules">
                 <div id="active-rules-container" style="display: none;">
                     <h3>Active on This Page</h3>
                     <ul id="active-rules-list" aria-label="Active rules"></ul>
@@ -82,5 +90,6 @@
 </template>
 
 <script src="popup.js" type="module"></script>
+<input type="file" id="import-file-input" accept=".json" style="display:none">
 </body>
 </html>

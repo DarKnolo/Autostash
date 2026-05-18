@@ -1,14 +1,13 @@
 {
   "manifest_version": 3,
   "name": "Autostash",
-  "version": "1.3",
+  "version": "1.4",
   "description": "Automatically set localStorage values or redirect URLs for specified websites.",
   "permissions": [
     "storage",
     "tabs",
     "scripting",
-    "declarativeNetRequest",
-    "declarativeNetRequestFeedback"
+    "declarativeNetRequest"
   ],
   "host_permissions": [
     "<all_urls>"

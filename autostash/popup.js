@@ -2,7 +2,7 @@
 import { isRuleMatch } from './matching.js';
 import { loadRules, saveRules } from './storage.js';
 import { ICONS } from './icons.js';
-import { createRuleElement, showToast, renderSuggestionsDropdown, updateUIForContext, contextConfig } from './ui.js';
+import { createRuleElement, showToast, renderSuggestionsDropdown, updateUIForContext, contextConfig, setIcon } from './ui.js';
 
 // --- State ---
 let rules = [];
@@ -16,6 +16,7 @@ const keyInput = document.getElementById('rule-key');
 const valueInput = document.getElementById('rule-value');
 const addRuleBtn = document.getElementById('add-rule-btn');
 const cancelEditBtn = document.getElementById('cancel-edit-btn');
+const groupInput = document.getElementById('rule-group');
 
 const getCurrentUrlBtn = document.getElementById('get-current-url-btn');
 const getSuggestionsBtn = document.getElementById('get-suggestions-btn');
@@ -23,6 +24,8 @@ const urlSuggestions = document.getElementById('url-suggestions');
 const kvSuggestions = document.getElementById('kv-suggestions');
 const supportLink = document.getElementById('support-link');
 const contextSwitcher = document.querySelector('.context-switcher');
+const importBtn = document.getElementById('import-btn');
+const exportBtn = document.getElementById('export-btn');
 
 const formTitle = document.getElementById('form-title');
 const rulesTitle = document.getElementById('rules-title');
@@ -36,6 +39,8 @@ const disabledRulesContainer = document.getElementById('disabled-rules-container
 const noRulesMessage = document.getElementById('no-rules-message');
 
 const ruleTemplate = document.getElementById('rule-template');
+const searchInput = document.getElementById('search-rules');
+const importFileInput = document.getElementById('import-file-input');
 
 /** This function is injected into the page to read its storage. */
 function getStorageItems(storageType) {
@@ -72,9 +77,17 @@ function renderUI(currentUrl) {
 }
 
 function renderRules(currentUrl) {
-    [activeRulesList, enabledRulesList, disabledRulesList].forEach(list => list.innerHTML = '');
+    [activeRulesList, enabledRulesList, disabledRulesList].forEach(list => list.replaceChildren());
 
-    const filteredRules = rules.filter(rule => (rule.type || 'localStorage') === currentContext);
+    const searchTerm = searchInput.value.toLowerCase().trim();
+    const filteredRules = rules.filter(rule => {
+        if ((rule.type || 'localStorage') !== currentContext) return false;
+        if (!searchTerm) return true;
+        return rule.pattern.toLowerCase().includes(searchTerm) ||
+            (rule.key || '').toLowerCase().includes(searchTerm) ||
+            rule.value.toLowerCase().includes(searchTerm) ||
+            (rule.group || '').toLowerCase().includes(searchTerm);
+    });
 
     if (filteredRules.length === 0) {
         noRulesMessage.style.display = 'block';
@@ -96,9 +109,38 @@ function renderRules(currentUrl) {
     enabledRulesContainer.style.display = enabledRules.length > 0 ? 'block' : 'none';
     disabledRulesContainer.style.display = disabledRules.length > 0 ? 'block' : 'none';
 
-    activeRules.forEach(rule => activeRulesList.appendChild(createRuleElement(rule, true, ruleTemplate, editingRuleId)));
-    enabledRules.forEach(rule => enabledRulesList.appendChild(createRuleElement(rule, false, ruleTemplate, editingRuleId)));
-    disabledRules.forEach(rule => disabledRulesList.appendChild(createRuleElement(rule, false, ruleTemplate, editingRuleId)));
+    appendGroupedRules(activeRulesList, activeRules, true);
+    appendGroupedRules(enabledRulesList, enabledRules, false);
+    appendGroupedRules(disabledRulesList, disabledRules, false);
+}
+
+function appendGroupedRules(list, rulesArr, isActive) {
+    const groups = new Map();
+    for (const rule of rulesArr) {
+        const g = rule.group || '';
+        if (!groups.has(g)) groups.set(g, []);
+        groups.get(g).push(rule);
+    }
+    for (const [groupName, groupRules] of groups) {
+        if (groupName) {
+            const header = document.createElement('li');
+            header.className = 'group-header';
+            header.setAttribute('tabindex', '0');
+            header.textContent = groupName;
+            header.addEventListener('click', () => {
+                header.classList.toggle('collapsed');
+                let next = header.nextElementSibling;
+                while (next && !next.classList.contains('group-header')) {
+                    next.style.display = header.classList.contains('collapsed') ? 'none' : '';
+                    next = next.nextElementSibling;
+                }
+            });
+            list.appendChild(header);
+        }
+        for (const rule of groupRules) {
+            list.appendChild(createRuleElement(rule, isActive, ruleTemplate, editingRuleId));
+        }
+    }
 }
 
 // --- Context UI Logic ---
@@ -109,6 +151,7 @@ async function enterEditMode(rule) {
     urlPatternInput.value = rule.pattern;
     keyInput.value = rule.key || '';
     valueInput.value = rule.value;
+    groupInput.value = rule.group || '';
     addRuleBtn.textContent = 'Update Rule';
     cancelEditBtn.style.display = 'block';
     urlPatternInput.focus();
@@ -148,7 +191,8 @@ async function handleFormSubmit(event) {
         pattern,
         key: currentContext === 'redirect' ? 'redirect' : key,
         value,
-        type: currentContext
+        type: currentContext,
+        group: groupInput.value.trim() || undefined
     };
 
     if (editingRuleId) {
@@ -268,7 +312,7 @@ async function handleGetCurrentUrlClick() {
             suggestions = generateSuggestionsForUrl(url);
         }
 
-        urlSuggestions.innerHTML = '';
+        urlSuggestions.replaceChildren();
         [...new Set(suggestions)].forEach(suggestion => {
             const item = document.createElement('div');
             item.className = 'suggestion-item';
@@ -302,16 +346,58 @@ function generateSuggestionsForUrl(url) {
     return Array.from(suggestions);
 }
 
+// --- Import/Export ---
+function handleExport() {
+    const blob = new Blob([JSON.stringify(rules, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `autostash-rules-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${rules.length} rules.`);
+}
+
+function handleImport() {
+    importFileInput.click();
+}
+
+async function handleImportFileChange() {
+    const file = importFileInput.files[0];
+    if (!file) return;
+    try {
+        const text = await file.text();
+        const imported = JSON.parse(text);
+        if (!Array.isArray(imported)) {
+            showToast('Invalid file: expected an array of rules.', 'error');
+            return;
+        }
+        const newRules = imported.map(rule => ({ ...rule, id: Date.now() + Math.random() }));
+        rules.push(...newRules);
+        await persistRules();
+        showToast(`Imported ${newRules.length} rules.`);
+    } catch (e) {
+        showToast('Failed to import: invalid JSON file.', 'error');
+    }
+    importFileInput.value = '';
+}
+
 // --- Initialization ---
 function initialize() {
-    supportLink.innerHTML = ICONS.COFFEE;
-    getCurrentUrlBtn.innerHTML = ICONS.TARGET;
-    getSuggestionsBtn.innerHTML = ICONS.LIST;
+    setIcon(supportLink, ICONS.COFFEE);
+    setIcon(getCurrentUrlBtn, ICONS.TARGET);
+    setIcon(getSuggestionsBtn, ICONS.LIST);
+    setIcon(exportBtn, ICONS.UPLOAD);
+    setIcon(importBtn, ICONS.DOWNLOAD);
 
     ruleForm.addEventListener('submit', handleFormSubmit);
     cancelEditBtn.addEventListener('click', exitEditMode);
     getCurrentUrlBtn.addEventListener('click', handleGetCurrentUrlClick);
     getSuggestionsBtn.addEventListener('click', handleGetSuggestionsClick);
+    exportBtn.addEventListener('click', handleExport);
+    importBtn.addEventListener('click', handleImport);
+    importFileInput.addEventListener('change', handleImportFileChange);
+    searchInput.addEventListener('input', () => loadAndRenderRules());
 
     contextSwitcher.addEventListener('click', async (e) => {
         if (e.target.tagName === 'BUTTON') {

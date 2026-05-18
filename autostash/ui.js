@@ -1,5 +1,10 @@
 import { ICONS } from './icons.js';
 
+const parser = new DOMParser();
+export function setIcon(el, svg) {
+    el.replaceChildren(parser.parseFromString(svg, 'image/svg+xml').documentElement);
+}
+
 const contextConfig = {
     localStorage: { name: 'LocalStorage', keyPlaceholder: 'Key', valuePlaceholder: 'Value', showKey: true },
     redirect: { name: 'Redirect', keyPlaceholder: 'N/A', valuePlaceholder: 'Redirect to URL', showKey: false },
@@ -35,14 +40,14 @@ export function createRuleElement(rule, isActive, template, editingRuleId) {
 
     const isEnabled = rule.enabled !== false;
     const toggleBtn = li.querySelector('.toggle-btn');
-    toggleBtn.innerHTML = ICONS.POWER_ON;
+    setIcon(toggleBtn, ICONS.POWER_ON);
     toggleBtn.classList.toggle('enabled', isEnabled);
     toggleBtn.title = isEnabled ? 'Disable rule' : 'Enable rule';
     toggleBtn.setAttribute('aria-label', isEnabled ? 'Disable rule' : 'Enable rule');
 
-    li.querySelector('.copy-btn').innerHTML = ICONS.COPY;
-    li.querySelector('.edit-btn').innerHTML = ICONS.EDIT;
-    li.querySelector('.delete-btn').innerHTML = ICONS.TRASH;
+    setIcon(li.querySelector('.copy-btn'), ICONS.COPY);
+    setIcon(li.querySelector('.edit-btn'), ICONS.EDIT);
+    setIcon(li.querySelector('.delete-btn'), ICONS.TRASH);
 
     return li;
 }
@@ -75,7 +80,7 @@ export function showToast(message, type = 'success') {
  * @param {HTMLInputElement} valueInput
  */
 export function renderSuggestionsDropdown(items, kvSuggestions, keyInput, valueInput) {
-    kvSuggestions.innerHTML = '';
+    kvSuggestions.replaceChildren();
     if (items.length === 0) {
         const itemEl = document.createElement('div');
         itemEl.className = 'suggestion-item';
@@ -85,7 +90,14 @@ export function renderSuggestionsDropdown(items, kvSuggestions, keyInput, valueI
         items.forEach(item => {
             const itemEl = document.createElement('div');
             itemEl.className = 'kv-suggestion-item';
-            itemEl.innerHTML = `<div class="key">${item.key}</div><div class="value">${item.value}</div>`;
+            const keyDiv = document.createElement('div');
+            keyDiv.className = 'key';
+            keyDiv.textContent = item.key;
+            const valDiv = document.createElement('div');
+            valDiv.className = 'value';
+            valDiv.textContent = item.value;
+            itemEl.appendChild(keyDiv);
+            itemEl.appendChild(valDiv);
             itemEl.addEventListener('click', () => {
                 keyInput.value = item.key;
                 valueInput.value = item.value;

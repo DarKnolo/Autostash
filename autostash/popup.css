@@ -37,7 +37,7 @@ body {
     color: var(--text-color);
     width: 380px;
     margin: 0;
-    overflow: hidden; /* Prevent scrollbars from toast container */
+    overflow-x: hidden;
 }
 
 #get-current-url-btn svg, .rule-actions button svg, #support-link svg, #get-suggestions-btn svg {
@@ -198,7 +198,29 @@ input[type="text"]:focus-visible { outline: none; border-color: var(--accent-col
 }
 
 /* Rules List */
+.rules-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.rules-header h2 { margin: 0; }
+.rules-header-actions { display: flex; gap: 4px; }
+.rules-header-actions button {
+    cursor: pointer; padding: 6px; border-radius: 50%; border: none;
+    background-color: transparent; display: flex; align-items: center; justify-content: center;
+    color: var(--text-muted-color); transition: background-color 0.2s, color 0.2s;
+}
+.rules-header-actions button:hover { background-color: rgba(128, 128, 128, 0.1); color: var(--accent-color); }
+
 .rules-container { max-height: 250px; overflow-y: auto; padding-right: 5px; }
+#search-rules { width: 100%; box-sizing: border-box; margin-bottom: 10px; padding: 8px 12px; font-size: 13px; }
+
+/* Group headers */
+.group-header {
+    font-size: 12px; font-weight: 600; color: var(--text-muted-color);
+    padding: 6px 12px; cursor: pointer; border-radius: 6px;
+    background: color-mix(in srgb, var(--surface-color) 50%, var(--bg-color));
+    user-select: none; list-style: none;
+}
+.group-header::before { content: '▾ '; }
+.group-header.collapsed::before { content: '▸ '; }
+.group-header:hover { color: var(--text-color); }
 .rules-section h3 {
     font-size: 12px; font-weight: 600;
     text-transform: uppercase; letter-spacing: 0.5px;

@@ -125,3 +125,14 @@ chrome.runtime.onInstalled.addListener((details) => {
 chrome.runtime.onStartup.addListener(() => {
     cachedRules = null; // Force fresh load on browser startup
 });
+
+// Firefox: no default_popup, so we open popup.html as a popup window manually.
+// On Chrome this listener is never called because default_popup is set.
+chrome.action.onClicked.addListener(() => {
+    chrome.windows.create({
+        url: chrome.runtime.getURL('popup.html'),
+        type: 'popup',
+        width: 420,
+        height: 600
+    });
+});

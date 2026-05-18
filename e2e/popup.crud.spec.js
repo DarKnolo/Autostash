@@ -1,5 +1,5 @@
-const { test, expect, chromium } = require('@playwright/test');
-const path = require('path');
+import { test, expect, chromium } from '@playwright/test';
+import path from 'path';
 
 let context;
 let page;
