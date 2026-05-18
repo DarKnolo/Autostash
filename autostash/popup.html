@@ -11,9 +11,9 @@
 <div class="app-container">
     <div class="app-header">
         <img src="icons/icon48.png" alt="Autostash Logo" class="header-logo" />
-        <div class="context-switcher">
-            <button data-context="localStorage" class="active">LocalStorage</button>
-            <button data-context="redirect">Redirects</button>
+        <div class="context-switcher" aria-label="Rule type">
+            <button data-context="localStorage" class="active" aria-pressed="true">LocalStorage</button>
+            <button data-context="redirect" aria-pressed="false">Redirects</button>
         </div>
         <a href="https://www.buymeacoffee.com/darknolo" id="support-link" target="_blank" title="Support this project" aria-label="Support this project on Buy Me a Coffee">
         </a>
@@ -41,18 +41,18 @@
 
         <section class="rules-section">
             <h2 id="rules-title">Your LocalStorage Rules</h2>
-            <div class="rules-container">
+            <div class="rules-container" aria-live="polite">
                 <div id="active-rules-container" style="display: none;">
                     <h3>Active on This Page</h3>
-                    <ul id="active-rules-list"></ul>
+                    <ul id="active-rules-list" aria-label="Active rules"></ul>
                 </div>
                 <div id="enabled-rules-container" style="display: none;">
                     <h3>Enabled</h3>
-                    <ul id="enabled-rules-list"></ul>
+                    <ul id="enabled-rules-list" aria-label="Enabled rules"></ul>
                 </div>
                 <div id="disabled-rules-container" style="display: none;">
                     <h3>Disabled</h3>
-                    <ul id="disabled-rules-list"></ul>
+                    <ul id="disabled-rules-list" aria-label="Disabled rules"></ul>
                 </div>
                 <p id="no-rules-message" style="display: none;">You haven't added any rules yet.</p>
             </div>

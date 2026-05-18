@@ -1,5 +1,8 @@
 /* global chrome */
-import { wildcardToRegex } from './utils.js';
+import { isRuleMatch } from './matching.js';
+import { loadRules, saveRules } from './storage.js';
+import { ICONS } from './icons.js';
+import { createRuleElement, showToast, renderSuggestionsDropdown, updateUIForContext, contextConfig } from './ui.js';
 
 // --- State ---
 let rules = [];
@@ -34,17 +37,6 @@ const noRulesMessage = document.getElementById('no-rules-message');
 
 const ruleTemplate = document.getElementById('rule-template');
 
-// --- SVG Icons ---
-const ICONS = {
-    POWER_ON: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path><line x1="12" y1="2" x2="12" y2="12"></line></svg>',
-    TRASH: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>',
-    EDIT: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>',
-    COFFEE: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path><line x1="6" y1="1" x2="6" y2="4"></line><line x1="10" y1="1" x2="10" y2="4"></line><line x1="14" y1="1" x2="14" y2="4"></line></svg>',
-    TARGET: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><line x1="12" y1="2" x2="12" y2="6"></line><line x1="12" y1="18" x2="12" y2="22"></line><line x1="2" y1="12" x2="6" y2="12"></line><line x1="18" y1="12" x2="22" y2="12"></line></svg>',
-    COPY: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>',
-    LIST: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>'
-};
-
 /** This function is injected into the page to read its storage. */
 function getStorageItems(storageType) {
     const storage = window[storageType];
@@ -60,45 +52,26 @@ function getStorageItems(storageType) {
 
 // --- Data Logic ---
 async function loadAndRenderRules() {
-    const data = await chrome.storage.sync.get({ rules: [] });
-    rules = data.rules || [];
-    await renderUI();
+    const [loadedRules, [currentTab]] = await Promise.all([
+        loadRules(),
+        chrome.tabs.query({ active: true, currentWindow: true })
+    ]);
+    rules = loadedRules;
+    renderUI(currentTab?.url);
 }
 
-async function saveRules() {
-    await chrome.storage.sync.set({ rules });
+async function persistRules() {
+    await saveRules(rules);
     await loadAndRenderRules();
 }
 
-// --- Matching Logic ---
-function isRuleMatch(rule, url) {
-    if (!url?.startsWith('http')) return false;
-
-    if (rule.type === 'redirect') {
-        // For redirects, do exact URL matching (with trailing slash normalization)
-        const normalizedUrl = url.replace(/\/$/, '');
-        const normalizedPattern = rule.pattern.replace(/\/$/, '');
-        return normalizedUrl === normalizedPattern;
-    } else {
-        // For localStorage, use wildcard matching
-        try {
-            return wildcardToRegex(rule.pattern).test(url);
-        } catch (e) {
-            console.warn(`[Autostash] Rule with invalid pattern skipped: "${rule.pattern}"`);
-            return false;
-        }
-    }
-}
-
 // --- UI Rendering ---
-async function renderUI() {
-    await updateUIForContext();
-    await renderRules();
+function renderUI(currentUrl) {
+    updateUIForContext({ currentContext, editingRuleId, els: { formTitle, rulesTitle, addRuleBtn, keyInput, valueInput, urlPatternInput, contextSwitcher } });
+    renderRules(currentUrl);
 }
 
-async function renderRules() {
-    const [currentTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const currentUrl = currentTab?.url;
+function renderRules(currentUrl) {
     [activeRulesList, enabledRulesList, disabledRulesList].forEach(list => list.innerHTML = '');
 
     const filteredRules = rules.filter(rule => (rule.type || 'localStorage') === currentContext);
@@ -123,84 +96,12 @@ async function renderRules() {
     enabledRulesContainer.style.display = enabledRules.length > 0 ? 'block' : 'none';
     disabledRulesContainer.style.display = disabledRules.length > 0 ? 'block' : 'none';
 
-    activeRules.forEach(rule => activeRulesList.appendChild(createRuleElement(rule, true)));
-    enabledRules.forEach(rule => enabledRulesList.appendChild(createRuleElement(rule, false)));
-    disabledRules.forEach(rule => disabledRulesList.appendChild(createRuleElement(rule, false)));
-}
-
-function createRuleElement(rule, isActive) {
-    const li = document.createElement('li');
-    li.appendChild(ruleTemplate.content.cloneNode(true));
-    li.dataset.ruleId = rule.id;
-    li.classList.toggle('disabled', !rule.enabled);
-    li.classList.toggle('editing', rule.id === editingRuleId);
-    li.classList.toggle('active', isActive);
-
-    const ruleType = rule.type || 'localStorage';
-    const patternElement = li.querySelector('[data-role="pattern"]');
-    patternElement.textContent = rule.pattern;
-    patternElement.title = rule.pattern;
-
-    li.querySelector('[data-role="key"]').textContent = rule.key;
-    li.querySelector('[data-role="value"]').textContent = rule.value;
-
-    li.querySelectorAll('[data-field]').forEach(el => el.style.display = 'none');
-
-    if (ruleType === 'redirect') {
-        li.querySelector('[data-field="redirect"]').style.display = 'block';
-    } else {
-        li.querySelector('[data-field="key-value"]').style.display = 'block';
-    }
-
-    const isEnabled = rule.enabled !== false;
-    const toggleBtn = li.querySelector('.toggle-btn');
-    toggleBtn.innerHTML = ICONS.POWER_ON;
-    toggleBtn.classList.toggle('enabled', isEnabled);
-    toggleBtn.title = isEnabled ? 'Disable rule' : 'Enable rule';
-    toggleBtn.setAttribute('aria-label', isEnabled ? 'Disable rule' : 'Enable rule');
-
-    li.querySelector('.copy-btn').innerHTML = ICONS.COPY;
-    li.querySelector('.edit-btn').innerHTML = ICONS.EDIT;
-    li.querySelector('.delete-btn').innerHTML = ICONS.TRASH;
-
-    return li;
-}
-
-function showToast(message, type = 'success') {
-    const toastContainer = document.getElementById('toast-container');
-    const toast = document.createElement('div');
-    toast.className = `toast ${type}`;
-    toast.textContent = message;
-    toastContainer.appendChild(toast);
-    setTimeout(() => toast.remove(), 3000);
+    activeRules.forEach(rule => activeRulesList.appendChild(createRuleElement(rule, true, ruleTemplate, editingRuleId)));
+    enabledRules.forEach(rule => enabledRulesList.appendChild(createRuleElement(rule, false, ruleTemplate, editingRuleId)));
+    disabledRules.forEach(rule => disabledRulesList.appendChild(createRuleElement(rule, false, ruleTemplate, editingRuleId)));
 }
 
 // --- Context UI Logic ---
-const contextConfig = {
-    localStorage: { name: 'LocalStorage', keyPlaceholder: 'Key', valuePlaceholder: 'Value', showKey: true },
-    redirect: { name: 'Redirect', keyPlaceholder: 'N/A', valuePlaceholder: 'Redirect to URL', showKey: false },
-};
-
-async function updateUIForContext() {
-    const config = contextConfig[currentContext];
-
-    formTitle.textContent = `Add New ${config.name} Rule`;
-    rulesTitle.textContent = `Your ${config.name} Rules`;
-    addRuleBtn.textContent = editingRuleId ? 'Update Rule' : 'Add Rule';
-
-    const keyInputContainer = document.getElementById('key-input-container');
-    keyInputContainer.style.display = config.showKey ? 'flex' : 'none';
-    keyInput.required = config.showKey;
-    keyInput.placeholder = config.keyPlaceholder;
-
-    valueInput.placeholder = config.valuePlaceholder;
-    urlPatternInput.placeholder = currentContext === 'redirect' ? 'Exact URL to match (e.g. https://site.com)' : 'URL pattern to match (supports wildcards)';
-    urlPatternInput.title = currentContext === 'redirect' ? 'Enter the exact URL that should trigger the redirect' : 'URL pattern using wildcards like https://*.domain.com/*';
-
-    contextSwitcher.querySelectorAll('button').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.context === currentContext);
-    });
-}
 
 async function enterEditMode(rule) {
     editingRuleId = rule.id;
@@ -211,7 +112,7 @@ async function enterEditMode(rule) {
     addRuleBtn.textContent = 'Update Rule';
     cancelEditBtn.style.display = 'block';
     urlPatternInput.focus();
-    await renderUI();
+    await loadAndRenderRules();
 }
 
 async function exitEditMode() {
@@ -219,7 +120,8 @@ async function exitEditMode() {
     ruleForm.reset();
     addRuleBtn.textContent = 'Add Rule';
     cancelEditBtn.style.display = 'none';
-    await renderUI();
+    await loadAndRenderRules();
+    urlPatternInput.focus();
 }
 
 // --- Event Handlers ---
@@ -260,7 +162,7 @@ async function handleFormSubmit(event) {
         showToast('Rule added successfully!');
     }
 
-    await saveRules();
+    await persistRules();
     await exitEditMode();
     urlPatternInput.focus();
 }
@@ -292,31 +194,7 @@ async function handleGetSuggestionsClick() {
         return;
     }
 
-    renderSuggestionsDropdown(items);
-}
-
-function renderSuggestionsDropdown(items) {
-    kvSuggestions.innerHTML = '';
-    if (items.length === 0) {
-        const itemEl = document.createElement('div');
-        itemEl.className = 'suggestion-item';
-        itemEl.textContent = 'No items found on this page.';
-        kvSuggestions.appendChild(itemEl);
-    } else {
-        items.forEach(item => {
-            const itemEl = document.createElement('div');
-            itemEl.className = 'kv-suggestion-item';
-            itemEl.innerHTML = `<div class="key">${item.key}</div><div class="value">${item.value}</div>`;
-            itemEl.addEventListener('click', () => {
-                keyInput.value = item.key;
-                valueInput.value = item.value;
-                kvSuggestions.style.display = 'none';
-                valueInput.focus();
-            });
-            kvSuggestions.appendChild(itemEl);
-        });
-    }
-    kvSuggestions.style.display = 'block';
+    renderSuggestionsDropdown(items, kvSuggestions, keyInput, valueInput);
 }
 
 async function handleRulesListClick(event) {
@@ -334,7 +212,7 @@ async function handleRulesListClick(event) {
         {
             const newRule = { ...rule, id: Date.now() };
             rules.push(newRule);
-            await saveRules();
+            await persistRules();
             showToast('Rule duplicated. Now editing the copy.');
             await enterEditMode(newRule);
             break;
@@ -344,13 +222,21 @@ async function handleRulesListClick(event) {
             break;
         case 'toggle':
             rule.enabled = !(rule.enabled ?? true);
-            await saveRules();
+            await persistRules();
             break;
         case 'delete':
+        {
+            const nextRule = ruleItem.nextElementSibling || ruleItem.previousElementSibling;
             rules = rules.filter(r => r.id !== ruleId);
-            await saveRules();
+            await persistRules();
             showToast('Rule deleted.', 'error');
+            if (nextRule) {
+                nextRule.querySelector('button')?.focus();
+            } else {
+                urlPatternInput.focus();
+            }
             break;
+        }
     }
 }
 
@@ -436,6 +322,17 @@ function initialize() {
 
     [activeRulesList, enabledRulesList, disabledRulesList].forEach(list => {
         list.addEventListener('click', handleRulesListClick);
+        list.addEventListener('keydown', (e) => {
+            const li = e.target.closest('li');
+            if (!li) return;
+            if (e.key === 'ArrowDown' && li.nextElementSibling) {
+                e.preventDefault();
+                li.nextElementSibling.focus();
+            } else if (e.key === 'ArrowUp' && li.previousElementSibling) {
+                e.preventDefault();
+                li.previousElementSibling.focus();
+            }
+        });
     });
 
     document.addEventListener('click', (e) => {
